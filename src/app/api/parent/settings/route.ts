@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { currentRole } from "@/lib/auth";
 import { getSettings, saveSettings } from "@/lib/settings";
-import { MODES } from "@/lib/prompts";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const SettingsUpdate = z
@@ -12,7 +11,6 @@ const SettingsUpdate = z
     allowedUntil: time,
     dailyMessageLimit: z.number().int().min(0).max(1000),
     monthlyBudgetUsd: z.number().min(0).max(500),
-    enabledModes: z.array(z.enum(MODES.map((m) => m.id) as [string, ...string[]])),
     extraRules: z.string().max(2000),
   })
   .partial();

@@ -2,16 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Logo } from "./Logo";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
 import { RichText } from "./RichText";
-
-interface ModeInfo {
-  id: string;
-  title: string;
-  icon: IconName;
-  tagline: string;
-}
 
 interface Message {
   role: "user" | "assistant";
@@ -20,54 +12,63 @@ interface Message {
 
 interface ConversationSummary {
   id: number;
-  mode: string;
   title: string;
 }
 
-const HELPERS: { label: string; icon: IconName; prompt: string }[] = [
-  { label: "Tipp", icon: "tip", prompt: "Gib mir einen Tipp" },
-  { label: "Einfacher", icon: "simpler", prompt: "Erklär's mir einfacher" },
-  { label: "Beispiel", icon: "plus", prompt: "Noch ein Beispiel, bitte" },
-  { label: "Quiz", icon: "quiz", prompt: "Stell mir eine Quizfrage" },
-];
+/** Minimaler Typ für die Spracherkennung von Safari und Chrome. */
+interface Recognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+type RecognitionCtor = new () => Recognition;
 
-export function KidLab({ modes, kidName }: { modes: ModeInfo[]; kidName: string }) {
+/**
+ * Der Kinderbereich: ein normaler KI-Chat. Links die eigenen Chats, rechts das Gespräch.
+ * Ohne Nachrichten steht in der Mitte nur die Frage „Was bauen wir heute?“ mit Schreibfeld und Sprechen-Knopf.
+ */
+export function KidLab({ kidName }: { kidName: string }) {
   const router = useRouter();
-  const [mode, setMode] = useState<ModeInfo | null>(null);
   const [conversationId, setConversationId] = useState<number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [history, setHistory] = useState<ConversationSummary[]>([]);
+  const [navOpen, setNavOpen] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (mode) return;
+  function loadHistory() {
     fetch("/api/conversations")
       .then((r) => (r.ok ? r.json() : { conversations: [] }))
       .then((d) => setHistory(d.conversations ?? []))
       .catch(() => setHistory([]));
-  }, [mode]);
+  }
+
+  useEffect(loadHistory, []);
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth" });
+    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, busy]);
 
-  function start(m: ModeInfo) {
-    setMode(m);
+  function newChat() {
     setConversationId(null);
     setMessages([]);
     setError("");
+    setNavOpen(false);
   }
 
   async function open(c: ConversationSummary) {
-    const m = modes.find((x) => x.id === c.mode);
-    if (!m) return;
+    setNavOpen(false);
     const res = await fetch(`/api/conversations/${c.id}`);
+    if (res.status === 401) return router.replace("/");
     if (!res.ok) return;
     const data = await res.json();
-    setMode(m);
     setConversationId(c.id);
     setMessages(data.messages);
     setError("");
@@ -75,7 +76,8 @@ export function KidLab({ modes, kidName }: { modes: ModeInfo[]; kidName: string 
 
   async function send(content: string) {
     const trimmed = content.trim();
-    if (!trimmed || busy || !mode) return;
+    if (!trimmed || busy) return;
+    const isNew = conversationId === null;
     setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
     setText("");
     setBusy(true);
@@ -84,7 +86,7 @@ export function KidLab({ modes, kidName }: { modes: ModeInfo[]; kidName: string 
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId, mode: mode.id, text: trimmed }),
+        body: JSON.stringify({ conversationId, text: trimmed }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
@@ -97,6 +99,7 @@ export function KidLab({ modes, kidName }: { modes: ModeInfo[]; kidName: string 
       }
       setConversationId(data.conversationId);
       setMessages((prev) => [...prev, { role: "assistant", content: data.reply }]);
+      if (isNew) loadHistory();
     } catch {
       setError("Keine Verbindung. Ist das WLAN an?");
     } finally {
@@ -110,159 +113,191 @@ export function KidLab({ modes, kidName }: { modes: ModeInfo[]; kidName: string 
     router.refresh();
   }
 
-  if (!mode) {
-    return (
-      <main className="page">
-        <header className="topbar">
-          <div className="brand">
-            <span className="dot">
-              <Logo size={26} />
-            </span>
-            yomakr
-          </div>
-          <button className="secondary" onClick={logout}>
-            <Icon name="logout" size={20} /> Tschüss
-          </button>
-        </header>
-        <div className="greeting">
-          <span className="hello">{kidName ? `Hi ${kidName}!` : "Hi!"}</span>
-          <h1>Was machen wir heute?</h1>
-        </div>
-        <section className="modes">
-          {modes.map((m, i) => (
-            <button key={m.id} className={`mode c${i % 4}`} onClick={() => start(m)}>
-              <span className="top">
-                <span className="dot">
-                  <Icon name={m.icon} size={28} />
-                </span>
-                <Icon name="arrow" size={26} />
-              </span>
-              <span>
-                <span className="title">{m.title}</span>
-                <span className="tagline">{m.tagline}</span>
-              </span>
-            </button>
-          ))}
-        </section>
-        <div className="soon" aria-disabled>
-          <span className="dot">
-            <Icon name="blocks" size={24} />
-          </span>
-          <span>
-            <strong>Werkstatt</strong> · Eigene Spiele und Apps bauen. Kommt bald!
-          </span>
-        </div>
-        {history.length > 0 && (
-          <section style={{ marginTop: 32 }}>
-            <h2>Weitermachen</h2>
-            <div className="history">
-              {history.slice(0, 8).map((c) => {
-                const m = modes.find((x) => x.id === c.mode);
-                if (!m) return null;
-                return (
-                  <button key={c.id} onClick={() => open(c)}>
-                    <Icon name={m.icon} size={20} /> {c.title}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-      </main>
-    );
-  }
+  const empty = messages.length === 0;
 
   return (
-    <main className="page">
-      <header className="topbar">
-        <div className="row">
-          <button className="secondary round" onClick={() => setMode(null)} aria-label="Zurück">
-            <Icon name="back" size={22} />
+    <main className={`lab ${navOpen ? "nav-open" : ""}`}>
+      <aside className="side" aria-label="Deine Chats">
+        <div className="side-head">
+          <span className="brand">Yomakr</span>
+          <button className="icon-btn only-narrow" onClick={() => setNavOpen(false)} aria-label="Schließen">
+            <Icon name="close" size={22} />
           </button>
-          <div className="chat-title">
-            <span className="dot">
-              <Icon name={mode.icon} size={22} />
-            </span>
-            {mode.title}
-          </div>
         </div>
-      </header>
-      <section className="chat">
-        <div className="messages">
-          {messages.length === 0 && (
-            <div className="bubble assistant">
-              <YoMaLabel />
-              {mode.tagline} Schreib mir oder tippe aufs Mikrofon der Tastatur und sprich einfach.
-            </div>
-          )}
-          {messages.map((m, i) => (
-            <div key={i} className={`bubble ${m.role}`}>
-              {m.role === "assistant" ? (
-                <>
-                  <YoMaLabel />
-                  <RichText text={m.content} />
-                </>
-              ) : (
-                m.content
-              )}
-            </div>
+        <button className="new-chat" onClick={newChat}>
+          <Icon name="plus" size={20} /> Neuer Chat
+        </button>
+        {history.length > 0 && <span className="lbl">Deine Chats</span>}
+        <nav className="chat-list">
+          {history.map((c) => (
+            <button key={c.id} className={c.id === conversationId ? "active" : ""} onClick={() => open(c)}>
+              {c.title}
+            </button>
           ))}
-          {busy && (
-            <div className="thinking">
-              <span className="dot">
-                <Logo size={20} thinking />
-              </span>
-              YoMa denkt nach …
-            </div>
-          )}
-          {error && <p className="error">{error}</p>}
-          <div ref={bottom} />
-        </div>
-        {messages.length > 0 && (
-          <div className="helpers">
-            {HELPERS.map((h) => (
-              <button key={h.label} onClick={() => send(h.prompt)} disabled={busy}>
-                <Icon name={h.icon} size={24} />
-                {h.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <form
-          className="composer"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send(text);
-          }}
-        >
-          <textarea
-            rows={1}
-            value={text}
-            placeholder="Frag YoMa irgendwas …"
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void send(text);
-              }
-            }}
-          />
-          <button type="submit" disabled={busy || !text.trim()} aria-label="Senden">
-            <Icon name="send" size={24} />
+        </nav>
+        <button className="quiet" onClick={logout}>
+          Tschüss{kidName ? `, ${kidName}` : ""}
+        </button>
+      </aside>
+      <div className="scrim only-narrow" onClick={() => setNavOpen(false)} aria-hidden />
+
+      <section className="main">
+        <header className="top only-narrow">
+          <button className="icon-btn" onClick={() => setNavOpen(true)} aria-label="Deine Chats">
+            <Icon name="menu" size={24} />
           </button>
-        </form>
+          <span className="brand">Yomakr</span>
+          <button className="icon-btn" onClick={newChat} aria-label="Neuer Chat">
+            <Icon name="plus" size={24} />
+          </button>
+        </header>
+
+        {empty ? (
+          <div className="hero">
+            <span className="lbl">{kidName ? `Hallo ${kidName}` : "Hallo"}</span>
+            <h1>Was bauen wir heute?</h1>
+            <Composer value={text} onChange={setText} onSend={send} busy={busy} center />
+            {error && <p className="error">{error}</p>}
+          </div>
+        ) : (
+          <>
+            <div className="msgs">
+              {messages.map((m, i) =>
+                m.role === "user" ? (
+                  <div key={i} className="msg user">
+                    {m.content}
+                  </div>
+                ) : (
+                  <div key={i} className="msg assistant">
+                    <RichText text={m.content} />
+                  </div>
+                ),
+              )}
+              {busy && (
+                <div className="thinking">
+                  <i /> YoMa denkt nach
+                </div>
+              )}
+              {error && <p className="error">{error}</p>}
+              <div ref={bottom} />
+            </div>
+            <div className="composer-wrap">
+              <Composer value={text} onChange={setText} onSend={send} busy={busy} />
+            </div>
+          </>
+        )}
       </section>
     </main>
   );
 }
 
-function YoMaLabel() {
+/** Schreibfeld mit Pfeil plus Sprechen-Knopf (Spracherkennung des Browsers, sonst Diktat der Tastatur). */
+function Composer({
+  value,
+  onChange,
+  onSend,
+  busy,
+  center = false,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onSend: (v: string) => void;
+  busy: boolean;
+  center?: boolean;
+}) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const rec = useRef<Recognition | null>(null);
+  const [listening, setListening] = useState(false);
+  const [hint, setHint] = useState("");
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [value]);
+
+  useEffect(() => () => rec.current?.stop(), []);
+
+  function toggleMic() {
+    if (rec.current) {
+      rec.current.stop();
+      return;
+    }
+    const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+    const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!SR) {
+      setHint("Tipp auf der Tastatur aufs Mikrofon und sprich.");
+      box.current?.focus();
+      return;
+    }
+    const r = new SR();
+    r.lang = "de-DE";
+    r.interimResults = true;
+    r.continuous = true;
+    const before = value ? value.replace(/\s*$/, " ") : "";
+    r.onresult = (e) => {
+      onChange(before + Array.from(e.results, (res) => res[0].transcript).join(" "));
+    };
+    r.onerror = () => {
+      setHint("Sprechen klappt hier nicht. Tipp auf der Tastatur aufs Mikrofon.");
+    };
+    r.onend = () => {
+      rec.current = null;
+      setListening(false);
+    };
+    try {
+      r.start();
+      rec.current = r;
+      setListening(true);
+      setHint("");
+    } catch {
+      box.current?.focus();
+    }
+  }
+
+  function submit() {
+    rec.current?.stop();
+    onSend(value);
+  }
+
   return (
-    <span className="who">
-      <span className="dot">
-        <Logo size={18} />
-      </span>
-      YoMa
-    </span>
+    <form
+      className={`ask ${center ? "center" : ""}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <label className="field-line">
+        <span className="sr-only">Nachricht an YoMa</span>
+        <textarea
+          ref={box}
+          rows={1}
+          value={value}
+          placeholder={hint || (center ? "Schreib es hier hin …" : "Schreib YoMa …")}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+        />
+        <button type="submit" className="send" disabled={busy || !value.trim()} aria-label="Abschicken">
+          <Icon name="send" size={22} />
+        </button>
+      </label>
+      <button
+        type="button"
+        className={`speak ${listening ? "on" : ""} ${center ? "wide" : ""}`}
+        onClick={toggleMic}
+        aria-pressed={listening}
+        aria-label={listening ? "Fertig gesprochen" : "Sprechen"}
+      >
+        <Icon name="mic" size={22} />
+        {center && <span>{listening ? "Fertig" : "Sprechen"}</span>}
+      </button>
+    </form>
   );
 }

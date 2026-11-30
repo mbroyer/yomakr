@@ -1,5 +1,13 @@
 /** Flache, einfarbige Icons (Strich, übernehmen die Textfarbe). */
 const PATHS = {
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="12" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </>
+  ),
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
   compass: (
     <>
       <circle cx="12" cy="12" r="9" />

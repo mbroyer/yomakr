@@ -10,8 +10,6 @@ export interface Settings {
   dailyMessageLimit: number;
   /** Monatsbudget in US-Dollar (die API rechnet in Dollar ab). */
   monthlyBudgetUsd: number;
-  /** Freigeschaltete Lern-Modi. */
-  enabledModes: string[];
   /** Zusätzliche Regeln der Eltern für den Schutz-Prompt. */
   extraRules: string;
 }
@@ -22,7 +20,6 @@ export const DEFAULT_SETTINGS: Settings = {
   allowedUntil: "20:00",
   dailyMessageLimit: 60,
   monthlyBudgetUsd: 20,
-  enabledModes: ["coach", "fragen", "geschichten", "programmieren"],
   extraRules: "",
 };
 

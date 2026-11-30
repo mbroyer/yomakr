@@ -96,7 +96,7 @@ Bei der privaten Variante zuerst die Tailscale-App installieren und mit deinem K
 ```
 src/app/            Seiten und API-Routen (Next.js App Router)
 src/components/     Oberfläche (Login, Lab, Eltern-Bereich, YoMa)
-src/lib/prompts.ts  Schutz-Prompt und Modi
+src/lib/prompts.ts  Schutz-Prompt und Chat-Verhalten
 src/lib/claude.ts   Aufrufe an die Claude API (Chat, Prüfschritt, Bericht)
 src/lib/chat.ts     Ablauf einer Chat-Nachricht inkl. Prüfungen
 src/lib/limits.ts   Zeiten, Tageslimit, Budget, Kosten

@@ -4,7 +4,6 @@ import { getDb } from "@/lib/db";
 import { listKids } from "@/lib/kids";
 import { getSettings } from "@/lib/settings";
 import { kidWeekStats, latestReports, weekCostUsd } from "@/lib/report";
-import { MODES } from "@/lib/prompts";
 import { ParentDashboard, type Alert } from "@/components/ParentDashboard";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +24,6 @@ export default async function ParentPage() {
       alerts={alerts}
       costUsd={weekCostUsd()}
       reports={latestReports()}
-      modes={MODES.map(({ id, title, icon }) => ({ id, title, icon }))}
     />
   );
 }

@@ -34,7 +34,7 @@ beforeEach(() => {
 
 describe("Lern-Chat", () => {
   it("beantwortet eine normale Frage und speichert das Gespräch", async () => {
-    const result = await handleChatMessage({ mode: "fragen", text: "Warum ist der Himmel blau?" });
+    const result = await handleChatMessage({ text: "Warum ist der Himmel blau?" });
     expect(result).toMatchObject({ ok: true, reply: "Gute Frage! Was denkst du?", blocked: false });
     const rows = getDb().prepare("SELECT role FROM messages").all();
     expect(rows).toHaveLength(2);
@@ -43,7 +43,7 @@ describe("Lern-Chat", () => {
 
   it("lenkt unpassende Themen um, ohne Claude zu fragen, und meldet nur die Kategorie", async () => {
     checkMessage.mockResolvedValueOnce({ category: "unangemessen", reason: "x" });
-    const result = await handleChatMessage({ mode: "fragen", text: "etwas Unpassendes" });
+    const result = await handleChatMessage({ text: "etwas Unpassendes" });
     expect(result).toMatchObject({ ok: true, blocked: true });
     expect(generateReply).not.toHaveBeenCalled();
     const events = getDb().prepare("SELECT category, direction FROM safety_events").all();
@@ -52,7 +52,7 @@ describe("Lern-Chat", () => {
 
   it("gibt bei Kummer einen Hinweis an Claude weiter und meldet es den Eltern", async () => {
     checkMessage.mockResolvedValueOnce({ category: "kummer", reason: "x" });
-    await handleChatMessage({ mode: "fragen", text: "Mir geht es schlecht" });
+    await handleChatMessage({ text: "Mir geht es schlecht" });
     expect(generateReply.mock.calls[0][0].operatorNote).toContain("116 111");
     expect(getDb().prepare("SELECT category FROM safety_events").get()).toEqual({ category: "kummer" });
   });
@@ -61,30 +61,28 @@ describe("Lern-Chat", () => {
     checkMessage
       .mockResolvedValueOnce({ category: "ok", reason: "" })
       .mockResolvedValueOnce({ category: "unangemessen", reason: "x" });
-    const result = await handleChatMessage({ mode: "geschichten", text: "Erzähl weiter" });
+    const result = await handleChatMessage({ text: "Erzähl weiter" });
     expect(result).toMatchObject({ ok: true, blocked: true });
     if (result.ok) expect(result.reply).not.toContain("Gute Frage");
   });
 
-  it("respektiert gesperrte Modi und die Pause", async () => {
-    saveSettings({ enabledModes: ["fragen"] });
-    expect(await handleChatMessage({ mode: "coach", text: "Hallo" })).toMatchObject({ ok: false, status: 400 });
+  it("respektiert die Pause", async () => {
     saveSettings({ paused: true });
-    expect(await handleChatMessage({ mode: "fragen", text: "Hallo" })).toMatchObject({ ok: false, status: 403 });
+    expect(await handleChatMessage({ text: "Hallo" })).toMatchObject({ ok: false, status: 403 });
     expect(checkMessage).not.toHaveBeenCalled();
   });
 
   it("führt ein Gespräch über mehrere Nachrichten fort", async () => {
-    const first = await handleChatMessage({ mode: "coach", text: "Ich verstehe Brüche nicht" });
+    const first = await handleChatMessage({ text: "Ich verstehe Brüche nicht" });
     if (!first.ok) throw new Error("erwartet ok");
-    await handleChatMessage({ mode: "coach", text: "Ist 1/2 mehr als 1/3?", conversationId: first.conversationId });
+    await handleChatMessage({ text: "Ist 1/2 mehr als 1/3?", conversationId: first.conversationId });
     expect(generateReply.mock.calls[1][0].history).toHaveLength(3);
   });
 });
 
 describe("Mehrere Kinder", () => {
   it("baut den Prompt mit Name, Alter und Klasse des angemeldeten Kindes", async () => {
-    await handleChatMessage({ kid: lena, mode: "fragen", text: "Hallo" });
+    await handleChatMessage({ kid: lena, text: "Hallo" });
     const system = generateReply.mock.calls[0][0].system as string;
     expect(system).toContain("Das Kind ist 8 Jahre alt und in Klasse 3.");
     expect(system).toContain("Das Kind heißt Lena.");
@@ -92,31 +90,31 @@ describe("Mehrere Kinder", () => {
   });
 
   it("lässt ein Kind nicht im Gespräch des Geschwisters weiterschreiben", async () => {
-    const first = await handleChatMessage({ mode: "fragen", text: "Wie hoch ist der Mount Everest?" });
+    const first = await handleChatMessage({ text: "Wie hoch ist der Mount Everest?" });
     if (!first.ok) throw new Error("erwartet ok");
-    const fremd = await handleChatMessage({ kid: lena, mode: "fragen", text: "Hallo", conversationId: first.conversationId });
+    const fremd = await handleChatMessage({ kid: lena, text: "Hallo", conversationId: first.conversationId });
     expect(fremd).toMatchObject({ ok: false, status: 404 });
   });
 
   it("hat für jedes Kind ein eigenes Tageslimit", async () => {
     const knapp = { ...max, dailyMessageLimit: 1 };
-    expect(await handleChatMessage({ kid: knapp, mode: "fragen", text: "Eins" })).toMatchObject({ ok: true });
-    expect(await handleChatMessage({ kid: knapp, mode: "fragen", text: "Zwei" })).toMatchObject({ ok: false, status: 403 });
-    expect(await handleChatMessage({ kid: lena, mode: "fragen", text: "Eins" })).toMatchObject({ ok: true });
+    expect(await handleChatMessage({ kid: knapp, text: "Eins" })).toMatchObject({ ok: true });
+    expect(await handleChatMessage({ kid: knapp, text: "Zwei" })).toMatchObject({ ok: false, status: 403 });
+    expect(await handleChatMessage({ kid: lena, text: "Eins" })).toMatchObject({ ok: true });
   });
 
   it("ordnet Hinweise für die Eltern dem richtigen Kind zu", async () => {
     checkMessage.mockResolvedValueOnce({ category: "kummer", reason: "x" });
-    await handleChatMessage({ kid: lena, mode: "fragen", text: "Mir geht es schlecht" });
+    await handleChatMessage({ kid: lena, text: "Mir geht es schlecht" });
     expect(getDb().prepare("SELECT kid_id FROM safety_events").get()).toEqual({ kid_id: lena.id });
   });
 });
 
 describe("Schutz-Prompt", () => {
   it("enthält Schutzregeln, Modus und Elternregeln", () => {
-    const prompt = buildSystemPrompt(getMode("coach")!, { kidName: "Max", extraRules: "Keine Horrorfilme." });
+    const prompt = buildSystemPrompt(MODES[0], { kidName: "Max", extraRules: "Keine Horrorfilme." });
     expect(prompt).toContain("116 111");
-    expect(prompt).toContain("keine fertige Lösung zum Abschreiben");
+    expect(prompt).toContain("normaler KI-Chat");
     expect(prompt).toContain("Das Kind ist 11 Jahre alt.");
     expect(prompt).toContain("Ergänzungen für Yomakr");
     expect(prompt).not.toContain("{alter}");
@@ -124,8 +122,14 @@ describe("Schutz-Prompt", () => {
     expect(prompt).toContain("Max");
   });
 
-  it("hat für jeden Modus einen eigenen Prompt", () => {
-    expect(new Set(MODES.map((m) => m.prompt)).size).toBe(MODES.length);
+  it("hat nur noch einen normalen Chat, alte Modi laufen dort weiter", () => {
+    expect(MODES).toHaveLength(1);
+    expect(getMode("coach")).toBe(MODES[0]);
+  });
+
+  it("setzt ein altes Gespräch aus der Modus-Zeit fort", async () => {
+    const id = Number(getDb().prepare("INSERT INTO conversations (kid_id, mode, title) VALUES (?, 'coach', 'Brüche')").run(max.id).lastInsertRowid);
+    expect(await handleChatMessage({ text: "Weiter", conversationId: id })).toMatchObject({ ok: true, conversationId: id });
   });
 
   it("übernimmt die Systemanweisung wörtlich aus docs/systemanweisung.md", () => {

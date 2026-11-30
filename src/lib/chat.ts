@@ -2,7 +2,7 @@ import { getDb } from "./db";
 import { checkMessage, generateReply, type ChatTurn } from "./claude";
 import { checkAccess, recordKidMessage } from "./limits";
 import { kidProfile, type Kid } from "./kids";
-import { BLOCKED_REPLIES, buildSystemPrompt, getMode, type ModeId } from "./prompts";
+import { BLOCKED_REPLIES, buildSystemPrompt, CHAT_MODE } from "./prompts";
 import { getSettings } from "./settings";
 
 export type ChatResult =
@@ -34,7 +34,6 @@ export function loadHistory(conversationId: number): ChatTurn[] {
 export async function handleChatMessage(input: {
   kid: Kid;
   conversationId?: number;
-  mode: string;
   text: string;
 }): Promise<ChatResult> {
   const text = input.text.trim();
@@ -42,10 +41,7 @@ export async function handleChatMessage(input: {
   if (text.length > 2000) return { ok: false, status: 400, message: "Puh, das ist sehr lang. Kannst du es kürzer sagen?" };
 
   const settings = getSettings();
-  const mode = getMode(input.mode);
-  if (!mode || !settings.enabledModes.includes(mode.id)) {
-    return { ok: false, status: 400, message: "Diesen Modus gibt es gerade nicht." };
-  }
+  const mode = CHAT_MODE;
   const kid = input.kid;
   const access = checkAccess(settings, kid);
   if (!access.ok) return { ok: false, status: 403, message: access.message };
@@ -53,8 +49,8 @@ export async function handleChatMessage(input: {
   const db = getDb();
   let conversationId = input.conversationId;
   if (conversationId) {
-    const row = db.prepare("SELECT mode FROM conversations WHERE id = ? AND kid_id = ?").get(conversationId, kid.id) as { mode: ModeId } | undefined;
-    if (!row || row.mode !== mode.id) return { ok: false, status: 404, message: "Gespräch nicht gefunden." };
+    const row = db.prepare("SELECT id FROM conversations WHERE id = ? AND kid_id = ?").get(conversationId, kid.id);
+    if (!row) return { ok: false, status: 404, message: "Gespräch nicht gefunden." };
   } else {
     const title = text.length > 40 ? `${text.slice(0, 40)}…` : text;
     conversationId = Number(db.prepare("INSERT INTO conversations (kid_id, mode, title) VALUES (?, ?, ?)").run(kid.id, mode.id, title).lastInsertRowid);
@@ -82,8 +78,7 @@ export async function handleChatMessage(input: {
 
   // 2. Antwort erzeugen.
   const system = buildSystemPrompt(mode, { profile: kidProfile(kid), extraRules: settings.extraRules });
-  const effort = mode.id === "coach" || mode.id === "programmieren" ? "medium" : "low";
-  const answer = await generateReply({ system, history: loadHistory(conversationId), operatorNote, effort });
+  const answer = await generateReply({ system, history: loadHistory(conversationId), operatorNote, effort: "medium" });
   recordKidMessage(kid.id);
 
   // 3. Antwort prüfen, bevor das Kind sie sieht.
