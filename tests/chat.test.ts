@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, resetDbForTests } from "@/lib/db";
 import { saveSettings } from "@/lib/settings";
-import { buildSystemPrompt, getMode, MODES } from "@/lib/prompts";
+import { buildSystemPrompt, fillSystemanweisung, getMode, MODES } from "@/lib/prompts";
+import { SYSTEMANWEISUNG } from "@/lib/systemanweisung";
+import { readFileSync } from "node:fs";
 
 const checkMessage = vi.fn();
 const generateReply = vi.fn();
@@ -75,12 +77,26 @@ describe("Schutz-Prompt", () => {
   it("enthält Schutzregeln, Modus und Elternregeln", () => {
     const prompt = buildSystemPrompt(getMode("coach")!, { kidName: "Max", extraRules: "Keine Horrorfilme." });
     expect(prompt).toContain("116 111");
-    expect(prompt).toContain("niemals die fertige Lösung");
+    expect(prompt).toContain("keine fertige Lösung zum Abschreiben");
+    expect(prompt).toContain("Das Kind ist 11 Jahre alt.");
+    expect(prompt).toContain("Ergänzungen für Yomakr");
+    expect(prompt).not.toContain("{alter}");
     expect(prompt).toContain("Keine Horrorfilme.");
     expect(prompt).toContain("Max");
   });
 
   it("hat für jeden Modus einen eigenen Prompt", () => {
     expect(new Set(MODES.map((m) => m.prompt)).size).toBe(MODES.length);
+  });
+
+  it("übernimmt die Systemanweisung wörtlich aus docs/systemanweisung.md", () => {
+    expect(SYSTEMANWEISUNG).toBe(readFileSync("docs/systemanweisung.md", "utf8").trimEnd());
+  });
+
+  it("füllt Alter und Klasse oder lässt sie weg", () => {
+    expect(fillSystemanweisung({ alter: "11", klasse: "6" })).toContain("Das Kind ist 11 Jahre alt und in Klasse 6.");
+    const ohne = fillSystemanweisung({});
+    expect(ohne).not.toContain("{");
+    expect(ohne).not.toContain("Falls bekannt");
   });
 });
