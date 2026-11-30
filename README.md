@@ -77,14 +77,19 @@ Auf einem frischen Ubuntu-24.04-Server mit geklontem Repo unter `/opt/yomakr`:
 bash /opt/yomakr/deploy/setup.sh
 ```
 
-Das Skript installiert Docker, schaltet die Firewall (nur SSH, HTTP, HTTPS) und automatische Sicherheitsupdates ein, fragt Domain, API-Key und Eltern-Passwort ab, schreibt sie in `.env` und startet die App. Die Kinder legst du danach im Eltern-Bereich an. Davor sitzt **Caddy** und holt automatisch ein HTTPS-Zertifikat (`deploy/Caddyfile`). Die Domain braucht einen A-Record auf die IP des Servers.
+Das Skript installiert Docker, schaltet Firewall und automatische Sicherheitsupdates ein, fragt API-Key und Eltern-Passwort ab, schreibt sie in `.env` und startet die App. Die Kinder legst du danach im Eltern-Bereich an. Es bietet zwei Varianten:
+
+1. **Privat mit Tailscale (empfohlen).** Keine offenen Web-Ports, keine Domain. Nur Geräte in deinem Tailscale-Netz erreichen Yomakr unter `https://<servername>.<tailnet>.ts.net`, mit HTTPS über `tailscale serve`. Auf Wunsch ist auch SSH nur noch über Tailscale erreichbar (Notzugang: Konsole bei Hetzner).
+2. **Öffentlich mit Domain.** **Caddy** holt ein HTTPS-Zertifikat (`deploy/Caddyfile`), die Domain braucht einen A-Record auf die IP des Servers. Gesteuert über `COMPOSE_PROFILES=oeffentlich` in `.env`.
+
+Die App selbst lauscht in beiden Fällen nur auf `127.0.0.1:3000`.
 
 - Updates einspielen: `bash /opt/yomakr/deploy/update.sh`
 - Backup: täglich per Cron nach `/data/backups` im Volume `yomakr-data`, 14 Tage aufbewahrt (`deploy/backup.sh`)
 
 ## Aufs iPad
 
-Seite in Safari öffnen, „Teilen“ → „Zum Home-Bildschirm“. Yomakr startet dann wie eine eigene App.
+Bei der privaten Variante zuerst die Tailscale-App installieren und mit deinem Konto anmelden. Dann die Seite in Safari öffnen, „Teilen“ → „Zum Home-Bildschirm“. Yomakr startet dann wie eine eigene App.
 
 ## Aufbau
 
