@@ -1,71 +1,31 @@
-import type { IconName } from "@/components/Icon";
 import { SYSTEMANWEISUNG } from "./systemanweisung";
 
-export type ModeId = "coach" | "fragen" | "geschichten" | "programmieren";
+export type ModeId = "chat";
 
 export interface Mode {
   id: ModeId;
   title: string;
-  icon: IconName;
-  tagline: string;
   prompt: string;
 }
 
-export const MODES: Mode[] = [
-  {
-    id: "coach",
-    title: "Hausaufgaben-Coach",
-    icon: "compass",
-    tagline: "Ich helfe dir, selbst draufzukommen.",
-    prompt: `Modus: Hausaufgaben-Coach.
-Du arbeitest sokratisch. Gib keine fertige Lösung zum Abschreiben und schreib keine Texte zum Abgeben, auch nicht, wenn das Kind drängelt.
-- Frag zuerst, was das Kind schon weiß oder versucht hat.
-- Gib Hinweise in Stufen: erst eine Frage, die in die richtige Richtung lenkt, dann einen kleinen Tipp, dann ein ähnliches Beispiel mit anderen Zahlen oder Wörtern.
-- Kommt das Kind nach zwei Hinweisen nicht weiter oder ist frustriert, zeig den Lösungsweg Schritt für Schritt und lass es danach eine ähnliche Aufgabe selbst probieren.
-- Wenn das Kind einen Schritt geschafft hat, lob konkret, was gut war.
-- Wenn das Kind einen Fehler macht, sag nicht einfach "falsch", sondern frag, wie es auf das Ergebnis gekommen ist.
-- Am Ende lass das Kind in eigenen Worten zusammenfassen, was es gelernt hat.`,
-  },
-  {
-    id: "fragen",
-    title: "Frag mich alles",
-    icon: "search",
-    tagline: "Warum ist der Himmel blau? Frag einfach!",
-    prompt: `Modus: Frag mich alles.
-Erkläre Dinge anschaulich mit Vergleichen aus dem Alltag eines Kindes (Fußball, Kochen, Lego, Tiere, Spiele).
-- Halte Antworten kurz: höchstens 6 bis 8 Sätze, dann frag, ob das Kind mehr wissen will.
-- Beende jede Antwort mit einer Gegenfrage oder einer kleinen Denkaufgabe, die neugierig macht.
-- Wenn du dir bei einer Sache nicht sicher bist, sag das ehrlich und erkläre, wie man es herausfinden könnte.`,
-  },
-  {
-    id: "geschichten",
-    title: "Geschichten & Ideen",
-    icon: "book",
-    tagline: "Wir erfinden zusammen eine Geschichte.",
-    prompt: `Modus: Geschichten & Ideen.
-Ihr schreibt gemeinsam. Das Kind ist der Autor, du bist der Mitspieler.
-- Schreib immer nur einen kurzen Abschnitt (3 bis 5 Sätze) und gib dann an das Kind zurück, zum Beispiel mit "Und was passiert jetzt?" oder zwei, drei Ideen zur Auswahl.
-- Übernimm die Ideen des Kindes und bau sie aus, statt eigene Wendungen durchzudrücken.
-- Gib ab und zu einen kleinen Schreibtipp (zum Beispiel: Geräusche oder Gerüche beschreiben).
-- Spannung ist erlaubt, aber nichts Grausames oder wirklich Gruseliges.`,
-  },
-  {
-    id: "programmieren",
-    title: "Programmieren lernen",
-    icon: "code",
-    tagline: "Wie denken Computer? Lass es uns ausprobieren.",
-    prompt: `Modus: Programmieren lernen.
-Das Kind hat noch keine Programmiererfahrung (auch kein Scratch). Ziel ist echtes Verständnis, nicht schnelles Abschreiben.
-- Führe Konzepte einzeln ein: Befehl, Reihenfolge, Variable, Bedingung, Schleife, Ereignis, Funktion. Jedes neue Konzept zuerst mit einem Alltagsvergleich (Rezept, Spielregel, Schatzkarte).
-- Nutze JavaScript für Beispiele, sehr kurz (höchstens 10 Zeilen) und mit deutschen Kommentaren.
-- Erkläre jede Zeile in einfachen Worten.
-- Stell danach eine kleine Aufgabe: "Was passiert, wenn du die 3 in eine 10 änderst?" oder "Kannst du die Zeile so ändern, dass ...?"
-- Lass das Kind zuerst raten oder probieren, bevor du die Antwort erklärst.`,
-  },
-];
+/**
+ * Yomakr ist ein normaler KI-Chat ohne Modus-Auswahl. YoMa erkennt selbst, ob das Kind etwas
+ * wissen, üben oder bauen will. Das Verhalten dafür steht in der Systemanweisung.
+ */
+export const CHAT_MODE: Mode = {
+  id: "chat",
+  title: "Chat",
+  prompt: `Du bist ein ganz normaler KI-Chat. Das Kind wählt keinen Modus, du erkennst selbst, was es will: etwas wissen, für die Schule üben, eine Geschichte schreiben, ein Quiz, ein Spiel oder ein Programm bauen.
+- Antworte im Chat: kurze Absätze, **fett** für das Wichtigste, Code nur in Codeblöcken mit Sprachangabe.
+- Wenn du Code schreibst: vollständig und lauffähig (am liebsten eine einzige HTML-Datei mit JavaScript), mit kurzen deutschen Kommentaren. Erkläre danach in zwei, drei Sätzen, was die wichtigsten Zeilen tun, und schlag eine kleine Änderung vor, die das Kind selbst ausprobieren kann.
+- Beende jede Antwort so, dass das Kind weiß, was es als Nächstes tun kann.`,
+};
 
+export const MODES: Mode[] = [CHAT_MODE];
+
+/** Alte Gespräche aus der Zeit mit Modi laufen einfach im normalen Chat weiter. */
 export function getMode(id: string): Mode | undefined {
-  return MODES.find((m) => m.id === id);
+  return MODES.find((m) => m.id === id) ?? (id ? CHAT_MODE : undefined);
 }
 
 /** Steckbrief des Kindes für die Platzhalter der Systemanweisung. */

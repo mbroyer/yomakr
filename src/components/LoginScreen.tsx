@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Logo } from "./Logo";
 import { Icon } from "./Icon";
 
 const PIN_LENGTH = 4;
@@ -45,19 +44,15 @@ export function LoginScreen({ hasKids }: { hasKids: boolean }) {
     <main className="login page">
       {view === "kid" && !hasKids ? (
         <div className="card">
-          <span className="dot">
-            <Logo size={48} />
-          </span>
-          <h1>Hi! Ich bin YoMa.</h1>
+          <span className="lbl">Yomakr</span>
+          <h1>Hallo!</h1>
           <p className="muted">Hier ist noch kein Kind eingerichtet. Deine Eltern legen dich im Eltern-Bereich an.</p>
           <button onClick={() => setView("parent")}>Eltern-Bereich</button>
         </div>
       ) : view === "kid" ? (
         <div className="card">
-          <span className="dot">
-            <Logo size={48} />
-          </span>
-          <h1>Hi! Ich bin YoMa.</h1>
+          <span className="lbl">Yomakr</span>
+          <h1>Hallo!</h1>
           <p className="muted">Gib deine PIN ein, dann legen wir los.</p>
           <div className="pin-dots" aria-label={`${pin.length} von ${PIN_LENGTH} Ziffern`}>
             {Array.from({ length: PIN_LENGTH }, (_, i) => (
@@ -76,11 +71,11 @@ export function LoginScreen({ hasKids }: { hasKids: boolean }) {
               0
             </button>
             <button className="erase" onClick={() => setPin(pin.slice(0, -1))} aria-label="Löschen" disabled={busy}>
-              <Icon name="backspace" size={30} />
+              <Icon name="backspace" size={26} />
             </button>
           </div>
-          <button className="ghost small" onClick={() => { setView("parent"); setError(""); }}>
-            Eltern-Bereich
+          <button className="quiet" onClick={() => { setView("parent"); setError(""); }}>
+            Eltern
           </button>
         </div>
       ) : (

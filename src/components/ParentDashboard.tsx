@@ -6,7 +6,7 @@ import type { Settings } from "@/lib/settings";
 import type { KidWeekStats, StoredReport } from "@/lib/report";
 import type { Kid } from "@/lib/kids";
 import { Logo } from "./Logo";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
 
 export interface Alert {
   id: number;
@@ -38,7 +38,6 @@ export function ParentDashboard(props: {
   alerts: Alert[];
   costUsd: number;
   reports: StoredReport[];
-  modes: { id: string; title: string; icon: IconName }[];
 }) {
   const router = useRouter();
   const [settings, setSettings] = useState(props.initialSettings);
@@ -227,25 +226,6 @@ export function ParentDashboard(props: {
               onChange={(e) => save({ monthlyBudgetUsd: Number(e.target.value) })}
             />
           </div>
-        </div>
-        <div className="field">
-          <label>Freigeschaltete Modi</label>
-          {props.modes.map((m) => (
-            <label key={m.id} className="toggle">
-              <input
-                type="checkbox"
-                checked={settings.enabledModes.includes(m.id)}
-                onChange={(e) =>
-                  save({
-                    enabledModes: e.target.checked
-                      ? [...settings.enabledModes, m.id]
-                      : settings.enabledModes.filter((x) => x !== m.id),
-                  })
-                }
-              />
-              <Icon name={m.icon} size={20} /> {m.title}
-            </label>
-          ))}
         </div>
         <div className="field">
           <label htmlFor="rules">Zusätzliche Regeln für YoMa</label>
