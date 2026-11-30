@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
-import { currentRole } from "@/lib/auth";
+import { currentKid } from "@/lib/auth";
 import { handleChatMessage } from "@/lib/chat";
 
 export async function POST(request: Request) {
-  if ((await currentRole()) !== "kid") {
+  const kid = await currentKid();
+  if (!kid) {
     return NextResponse.json({ error: "Bitte melde dich an." }, { status: 401 });
   }
   const body = (await request.json().catch(() => ({}))) as { conversationId?: number; mode?: string; text?: string };
   try {
     const result = await handleChatMessage({
+      kid,
       conversationId: body.conversationId ? Number(body.conversationId) : undefined,
       mode: String(body.mode ?? ""),
       text: String(body.text ?? ""),

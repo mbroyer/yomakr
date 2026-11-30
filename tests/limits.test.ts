@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetDbForTests } from "@/lib/db";
-import { checkAccess, costUsd, isWithinWindow, localNow, recordUsage } from "@/lib/limits";
+import { checkAccess, costUsd, isWithinWindow, localNow, recordKidMessage, recordUsage } from "@/lib/limits";
 import { DEFAULT_SETTINGS, getSettings, saveSettings } from "@/lib/settings";
 
 // 12:00 Uhr in Berlin (Winterzeit = UTC+1)
 const NOON = new Date("2026-11-10T11:00:00Z");
+const KID = { id: 1, dailyMessageLimit: 60 };
 
 beforeEach(() => {
   resetDbForTests();
@@ -29,20 +30,26 @@ describe("Zeitfenster", () => {
 
 describe("Zugang", () => {
   it("ist mit Standardwerten mittags offen", () => {
-    expect(checkAccess(DEFAULT_SETTINGS, NOON)).toEqual({ ok: true });
+    expect(checkAccess(DEFAULT_SETTINGS, KID, NOON)).toEqual({ ok: true });
   });
 
   it("sperrt bei Pause, außerhalb der Zeit und nach dem Tageslimit", () => {
-    expect(checkAccess({ ...DEFAULT_SETTINGS, paused: true }, NOON)).toMatchObject({ ok: false, reason: "paused" });
-    expect(checkAccess({ ...DEFAULT_SETTINGS, allowedFrom: "14:00" }, NOON)).toMatchObject({ ok: false, reason: "time" });
-    for (let i = 0; i < 3; i++) recordUsage("claude-opus-5-5", { input_tokens: 10, output_tokens: 10 }, true, NOON);
-    expect(checkAccess({ ...DEFAULT_SETTINGS, dailyMessageLimit: 3 }, NOON)).toMatchObject({ ok: false, reason: "daily" });
+    expect(checkAccess({ ...DEFAULT_SETTINGS, paused: true }, KID, NOON)).toMatchObject({ ok: false, reason: "paused" });
+    expect(checkAccess({ ...DEFAULT_SETTINGS, allowedFrom: "14:00" }, KID, NOON)).toMatchObject({ ok: false, reason: "time" });
+    for (let i = 0; i < 3; i++) recordKidMessage(1, NOON);
+    expect(checkAccess(DEFAULT_SETTINGS, { id: 1, dailyMessageLimit: 3 }, NOON)).toMatchObject({ ok: false, reason: "daily" });
+  });
+
+  it("zählt das Tageslimit für jedes Kind getrennt", () => {
+    for (let i = 0; i < 3; i++) recordKidMessage(1, NOON);
+    expect(checkAccess(DEFAULT_SETTINGS, { id: 1, dailyMessageLimit: 3 }, NOON)).toMatchObject({ ok: false, reason: "daily" });
+    expect(checkAccess(DEFAULT_SETTINGS, { id: 2, dailyMessageLimit: 3 }, NOON)).toEqual({ ok: true });
   });
 
   it("sperrt, wenn das Monatsbudget aufgebraucht ist", () => {
     recordUsage("claude-opus-5-5", { input_tokens: 1_000_000, output_tokens: 0 }, false, NOON);
-    expect(checkAccess({ ...DEFAULT_SETTINGS, monthlyBudgetUsd: 4 }, NOON)).toMatchObject({ ok: false, reason: "budget" });
-    expect(checkAccess({ ...DEFAULT_SETTINGS, monthlyBudgetUsd: 5 }, NOON)).toEqual({ ok: true });
+    expect(checkAccess({ ...DEFAULT_SETTINGS, monthlyBudgetUsd: 4 }, KID, NOON)).toMatchObject({ ok: false, reason: "budget" });
+    expect(checkAccess({ ...DEFAULT_SETTINGS, monthlyBudgetUsd: 5 }, KID, NOON)).toEqual({ ok: true });
   });
 });
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDb, resetDbForTests } from "@/lib/db";
 import { saveSettings } from "@/lib/settings";
+import { createKid, type Kid } from "@/lib/kids";
 import { buildSystemPrompt, fillSystemanweisung, getMode, MODES } from "@/lib/prompts";
 import { SYSTEMANWEISUNG } from "@/lib/systemanweisung";
 import { readFileSync } from "node:fs";
@@ -13,10 +14,18 @@ vi.mock("@/lib/claude", () => ({
   generateReply: (...args: unknown[]) => generateReply(...args),
 }));
 
-const { handleChatMessage } = await import("@/lib/chat");
+const { handleChatMessage: handle } = await import("@/lib/chat");
+
+let max: Kid;
+let lena: Kid;
+type ChatInput = Parameters<typeof handle>[0];
+/** Ohne Angabe schreibt Max. */
+const handleChatMessage = (input: Omit<ChatInput, "kid"> & { kid?: Kid }) => handle({ kid: max, ...input });
 
 beforeEach(() => {
   resetDbForTests();
+  max = createKid({ name: "Max", pin: "1111", alter: "11", klasse: "6" });
+  lena = createKid({ name: "Lena", pin: "2222", alter: "8", klasse: "3" });
   // Immer erlaubt, damit die Tests nicht von der Uhrzeit abhängen.
   saveSettings({ allowedFrom: "00:00", allowedUntil: "00:00" });
   checkMessage.mockReset().mockResolvedValue({ category: "ok", reason: "" });
@@ -70,6 +79,36 @@ describe("Lern-Chat", () => {
     if (!first.ok) throw new Error("erwartet ok");
     await handleChatMessage({ mode: "coach", text: "Ist 1/2 mehr als 1/3?", conversationId: first.conversationId });
     expect(generateReply.mock.calls[1][0].history).toHaveLength(3);
+  });
+});
+
+describe("Mehrere Kinder", () => {
+  it("baut den Prompt mit Name, Alter und Klasse des angemeldeten Kindes", async () => {
+    await handleChatMessage({ kid: lena, mode: "fragen", text: "Hallo" });
+    const system = generateReply.mock.calls[0][0].system as string;
+    expect(system).toContain("Das Kind ist 8 Jahre alt und in Klasse 3.");
+    expect(system).toContain("Das Kind heißt Lena.");
+    expect(checkMessage.mock.calls[0][2]).toBe("8");
+  });
+
+  it("lässt ein Kind nicht im Gespräch des Geschwisters weiterschreiben", async () => {
+    const first = await handleChatMessage({ mode: "fragen", text: "Wie hoch ist der Mount Everest?" });
+    if (!first.ok) throw new Error("erwartet ok");
+    const fremd = await handleChatMessage({ kid: lena, mode: "fragen", text: "Hallo", conversationId: first.conversationId });
+    expect(fremd).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("hat für jedes Kind ein eigenes Tageslimit", async () => {
+    const knapp = { ...max, dailyMessageLimit: 1 };
+    expect(await handleChatMessage({ kid: knapp, mode: "fragen", text: "Eins" })).toMatchObject({ ok: true });
+    expect(await handleChatMessage({ kid: knapp, mode: "fragen", text: "Zwei" })).toMatchObject({ ok: false, status: 403 });
+    expect(await handleChatMessage({ kid: lena, mode: "fragen", text: "Eins" })).toMatchObject({ ok: true });
+  });
+
+  it("ordnet Hinweise für die Eltern dem richtigen Kind zu", async () => {
+    checkMessage.mockResolvedValueOnce({ category: "kummer", reason: "x" });
+    await handleChatMessage({ kid: lena, mode: "fragen", text: "Mir geht es schlecht" });
+    expect(getDb().prepare("SELECT kid_id FROM safety_events").get()).toEqual({ kid_id: lena.id });
   });
 });
 

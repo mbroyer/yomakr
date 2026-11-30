@@ -60,17 +60,11 @@ if [ ! -f .env ]; then
   fi
   read -rsp "Anthropic-API-Key (sk-ant-…, wird nicht angezeigt): " api_key; echo
   while true; do
-    read -rp "PIN für das Kind (4 Ziffern): " pin
-    [[ "$pin" =~ ^[0-9]{4}$ ]] && break
-    echo "Bitte genau 4 Ziffern."
-  done
-  while true; do
     read -rsp "Passwort für den Eltern-Bereich (mind. 10 Zeichen): " pw; echo
     read -rsp "Passwort wiederholen: " pw2; echo
     [ "$pw" = "$pw2" ] && [ "${#pw}" -ge 10 ] && break
     echo "Passwörter stimmen nicht überein oder sind zu kurz."
   done
-  read -rp "Vorname des Kindes (optional): " kid_name
 
   umask 077
   profile=""
@@ -79,14 +73,12 @@ if [ ! -f .env ]; then
 COMPOSE_PROFILES=$profile
 YOMAKR_DOMAIN=$domain
 ANTHROPIC_API_KEY=$api_key
-KID_PIN=$pin
 PARENT_PASSWORD=$pw
 SESSION_SECRET=$(openssl rand -hex 32)
-KID_NAME=$kid_name
 CHAT_MODEL=claude-sonnet-5-5
 CHECK_MODEL=claude-haiku-5-5
 ENV
-  echo ".env angelegt."
+  echo ".env angelegt. Die Kinder legst du danach im Eltern-Bereich an (Name, PIN, Alter, Klasse)."
 else
   echo ".env existiert schon, wird nicht verändert."
 fi
