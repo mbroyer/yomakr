@@ -1,0 +1,37 @@
+services:
+  yomakr:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/yomakr.db
+    # Nur auf dem Server selbst erreichbar. Nach außen geht es über Tailscale (privat)
+    # oder über Caddy (öffentlich), nie direkt.
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - yomakr-data:/data
+
+  # Nur für die öffentliche Variante (COMPOSE_PROFILES=oeffentlich in .env):
+  # HTTPS-Eingang, leitet https://YOMAKR_DOMAIN an die App weiter.
+  caddy:
+    image: caddy:2
+    profiles: ["oeffentlich"]
+    restart: unless-stopped
+    depends_on:
+      - yomakr
+    environment:
+      YOMAKR_DOMAIN: ${YOMAKR_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  yomakr-data:
+  caddy-data:
+  caddy-config:
