@@ -7,7 +7,7 @@ import { Icon } from "./Icon";
 
 const PIN_LENGTH = 4;
 
-export function LoginScreen() {
+export function LoginScreen({ hasKids }: { hasKids: boolean }) {
   const router = useRouter();
   const [view, setView] = useState<"kid" | "parent">("kid");
   const [pin, setPin] = useState("");
@@ -43,7 +43,16 @@ export function LoginScreen() {
 
   return (
     <main className="login page">
-      {view === "kid" ? (
+      {view === "kid" && !hasKids ? (
+        <div className="card">
+          <span className="dot">
+            <Logo size={48} />
+          </span>
+          <h1>Hi! Ich bin YoMa.</h1>
+          <p className="muted">Hier ist noch kein Kind eingerichtet. Deine Eltern legen dich im Eltern-Bereich an.</p>
+          <button onClick={() => setView("parent")}>Eltern-Bereich</button>
+        </div>
+      ) : view === "kid" ? (
         <div className="card">
           <span className="dot">
             <Logo size={48} />

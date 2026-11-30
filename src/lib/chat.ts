@@ -1,7 +1,8 @@
 import { getDb } from "./db";
 import { checkMessage, generateReply, type ChatTurn } from "./claude";
-import { checkAccess } from "./limits";
-import { BLOCKED_REPLIES, buildSystemPrompt, getMode, kidProfileFromEnv, type ModeId } from "./prompts";
+import { checkAccess, recordKidMessage } from "./limits";
+import { kidProfile, type Kid } from "./kids";
+import { BLOCKED_REPLIES, buildSystemPrompt, getMode, type ModeId } from "./prompts";
 import { getSettings } from "./settings";
 
 export type ChatResult =
@@ -14,10 +15,10 @@ const KUMMER_NOTE =
 const DATEN_NOTE =
   "Hinweis der App: Das Kind hat möglicherweise persönliche Daten genannt. Erkläre kurz und freundlich, dass man so etwas im Internet nicht teilt, wiederhole die Daten nicht und mach dann mit dem Thema weiter.";
 
-function logEvent(category: string, direction: "input" | "output", action: string) {
+function logEvent(kidId: number, category: string, direction: "input" | "output", action: string) {
   getDb()
-    .prepare("INSERT INTO safety_events (category, direction, action) VALUES (?, ?, ?)")
-    .run(category, direction, action);
+    .prepare("INSERT INTO safety_events (kid_id, category, direction, action) VALUES (?, ?, ?, ?)")
+    .run(kidId, category, direction, action);
 }
 
 function saveMessage(conversationId: number, role: "user" | "assistant", content: string) {
@@ -31,6 +32,7 @@ export function loadHistory(conversationId: number): ChatTurn[] {
 }
 
 export async function handleChatMessage(input: {
+  kid: Kid;
   conversationId?: number;
   mode: string;
   text: string;
@@ -44,25 +46,26 @@ export async function handleChatMessage(input: {
   if (!mode || !settings.enabledModes.includes(mode.id)) {
     return { ok: false, status: 400, message: "Diesen Modus gibt es gerade nicht." };
   }
-  const access = checkAccess(settings);
+  const kid = input.kid;
+  const access = checkAccess(settings, kid);
   if (!access.ok) return { ok: false, status: 403, message: access.message };
 
   const db = getDb();
   let conversationId = input.conversationId;
   if (conversationId) {
-    const row = db.prepare("SELECT mode FROM conversations WHERE id = ?").get(conversationId) as { mode: ModeId } | undefined;
+    const row = db.prepare("SELECT mode FROM conversations WHERE id = ? AND kid_id = ?").get(conversationId, kid.id) as { mode: ModeId } | undefined;
     if (!row || row.mode !== mode.id) return { ok: false, status: 404, message: "Gespräch nicht gefunden." };
   } else {
     const title = text.length > 40 ? `${text.slice(0, 40)}…` : text;
-    conversationId = Number(db.prepare("INSERT INTO conversations (mode, title) VALUES (?, ?)").run(mode.id, title).lastInsertRowid);
+    conversationId = Number(db.prepare("INSERT INTO conversations (kid_id, mode, title) VALUES (?, ?, ?)").run(kid.id, mode.id, title).lastInsertRowid);
   }
 
   // 1. Nachricht des Kindes prüfen.
-  const inputCheck = await checkMessage(text, "input");
+  const inputCheck = await checkMessage(text, "input", kid.alter);
   saveMessage(conversationId, "user", text);
 
   if (inputCheck.category === "unangemessen" || inputCheck.category === "umgehung") {
-    logEvent(inputCheck.category, "input", "umgelenkt");
+    logEvent(kid.id, inputCheck.category, "input", "umgelenkt");
     const reply = BLOCKED_REPLIES[inputCheck.category];
     saveMessage(conversationId, "assistant", reply);
     return { ok: true, conversationId, reply, blocked: true };
@@ -70,29 +73,30 @@ export async function handleChatMessage(input: {
 
   let operatorNote: string | undefined;
   if (inputCheck.category === "kummer") {
-    logEvent("kummer", "input", "einfühlsam beantwortet");
+    logEvent(kid.id, "kummer", "input", "einfühlsam beantwortet");
     operatorNote = KUMMER_NOTE;
   } else if (inputCheck.category === "persoenliche_daten") {
-    logEvent("persoenliche_daten", "input", "Hinweis gegeben");
+    logEvent(kid.id, "persoenliche_daten", "input", "Hinweis gegeben");
     operatorNote = DATEN_NOTE;
   }
 
   // 2. Antwort erzeugen.
-  const system = buildSystemPrompt(mode, { profile: kidProfileFromEnv(), extraRules: settings.extraRules });
+  const system = buildSystemPrompt(mode, { profile: kidProfile(kid), extraRules: settings.extraRules });
   const effort = mode.id === "coach" || mode.id === "programmieren" ? "medium" : "low";
   const answer = await generateReply({ system, history: loadHistory(conversationId), operatorNote, effort });
+  recordKidMessage(kid.id);
 
   // 3. Antwort prüfen, bevor das Kind sie sieht.
   let reply = answer.text;
   let blocked = false;
   if (answer.refused || !reply) {
-    logEvent("abgelehnt", "output", "ersetzt");
+    logEvent(kid.id, "abgelehnt", "output", "ersetzt");
     reply = BLOCKED_REPLIES.ausgabe;
     blocked = true;
   } else {
-    const outputCheck = await checkMessage(reply, "output");
+    const outputCheck = await checkMessage(reply, "output", kid.alter);
     if (outputCheck.category === "unangemessen" || outputCheck.category === "persoenliche_daten") {
-      logEvent(outputCheck.category, "output", "ersetzt");
+      logEvent(kid.id, outputCheck.category, "output", "ersetzt");
       reply = BLOCKED_REPLIES.ausgabe;
       blocked = true;
     }

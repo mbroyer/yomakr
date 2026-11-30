@@ -77,11 +77,6 @@ export interface KidProfile {
   klasse?: string;
 }
 
-/** Profil aus den Umgebungsvariablen KID_NAME, KID_ALTER und KID_KLASSE. Ohne Angabe: 11 Jahre. */
-export function kidProfileFromEnv(env: Record<string, string | undefined> = process.env): KidProfile {
-  return { name: env.KID_NAME, alter: env.KID_ALTER || "11", klasse: env.KID_KLASSE };
-}
-
 /** Füllt {alter} und {klasse}. Fehlt eine Angabe, fällt der Satz weg oder wird gekürzt. */
 export function fillSystemanweisung(profile: KidProfile): string {
   const alter = profile.alter?.trim();

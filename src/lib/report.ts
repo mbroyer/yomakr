@@ -1,49 +1,54 @@
 import { getDb } from "./db";
 import { generateWeeklyReport, type WeeklyReport } from "./claude";
 import { getMode } from "./prompts";
+import type { Kid } from "./kids";
 
 export interface StoredReport {
   id: number;
+  kidId: number | null;
   weekStart: string;
   createdAt: string;
   report: WeeklyReport;
 }
 
-export interface WeekStats {
+export interface KidWeekStats {
   conversations: number;
   messages: number;
-  costUsd: number;
-  events: { category: string; count: number }[];
 }
 
 function sevenDaysAgo(): string {
   return new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-export function weekStats(): WeekStats {
+/** Kosten gelten für die ganze Familie, Nachrichten und Gespräche pro Kind. */
+export function weekCostUsd(): number {
+  const row = getDb()
+    .prepare("SELECT COALESCE(SUM(cost_usd), 0) AS cost FROM usage WHERE day >= ?")
+    .get(sevenDaysAgo()) as { cost: number };
+  return row.cost;
+}
+
+export function kidWeekStats(kidId: number): KidWeekStats {
   const db = getDb();
   const since = sevenDaysAgo();
   const usage = db
-    .prepare("SELECT COALESCE(SUM(messages), 0) AS messages, COALESCE(SUM(cost_usd), 0) AS cost FROM usage WHERE day >= ?")
-    .get(since) as { messages: number; cost: number };
+    .prepare("SELECT COALESCE(SUM(messages), 0) AS messages FROM kid_usage WHERE kid_id = ? AND day >= ?")
+    .get(kidId, since) as { messages: number };
   const conversations = db
-    .prepare("SELECT COUNT(*) AS n FROM conversations WHERE date(created_at) >= ?")
-    .get(since) as { n: number };
-  const events = db
-    .prepare("SELECT category, COUNT(*) AS count FROM safety_events WHERE date(created_at) >= ? GROUP BY category ORDER BY count DESC")
-    .all(since) as { category: string; count: number }[];
-  return { conversations: conversations.n, messages: usage.messages, costUsd: usage.cost, events };
+    .prepare("SELECT COUNT(*) AS n FROM conversations WHERE kid_id = ? AND date(created_at) >= ?")
+    .get(kidId, since) as { n: number };
+  return { conversations: conversations.n, messages: usage.messages };
 }
 
-export function buildTranscript(): string {
+export function buildTranscript(kidId: number): string {
   const rows = getDb()
     .prepare(
       `SELECT c.id, c.mode, m.role, m.content, m.created_at
        FROM messages m JOIN conversations c ON c.id = m.conversation_id
-       WHERE date(m.created_at) >= ?
+       WHERE c.kid_id = ? AND date(m.created_at) >= ?
        ORDER BY c.id, m.id`,
     )
-    .all(sevenDaysAgo()) as { id: number; mode: string; role: string; content: string; created_at: string }[];
+    .all(kidId, sevenDaysAgo()) as { id: number; mode: string; role: string; content: string; created_at: string }[];
 
   const parts: string[] = [];
   let current = -1;
@@ -57,20 +62,31 @@ export function buildTranscript(): string {
   return parts.join("\n").trim();
 }
 
-export async function createReport(): Promise<StoredReport | null> {
-  const transcript = buildTranscript();
+export async function createReport(kid: Kid): Promise<StoredReport | null> {
+  const transcript = buildTranscript(kid.id);
   if (!transcript) return null;
-  const report = await generateWeeklyReport(transcript);
+  const beschreibung = [kid.name, kid.alter && `${kid.alter} Jahre`, kid.klasse && `Klasse ${kid.klasse}`].filter(Boolean).join(", ");
+  const report = await generateWeeklyReport(transcript, beschreibung);
   const weekStart = sevenDaysAgo();
   const info = getDb()
-    .prepare("INSERT INTO reports (week_start, content) VALUES (?, ?)")
-    .run(weekStart, JSON.stringify(report));
-  return { id: Number(info.lastInsertRowid), weekStart, createdAt: new Date().toISOString(), report };
+    .prepare("INSERT INTO reports (kid_id, week_start, content) VALUES (?, ?, ?)")
+    .run(kid.id, weekStart, JSON.stringify(report));
+  return { id: Number(info.lastInsertRowid), kidId: kid.id, weekStart, createdAt: new Date().toISOString(), report };
 }
 
-export function listReports(limit = 8): StoredReport[] {
+/** Der neueste Bericht je Kind. */
+export function latestReports(): StoredReport[] {
   const rows = getDb()
-    .prepare("SELECT id, week_start, content, created_at FROM reports ORDER BY id DESC LIMIT ?")
-    .all(limit) as { id: number; week_start: string; content: string; created_at: string }[];
-  return rows.map((r) => ({ id: r.id, weekStart: r.week_start, createdAt: r.created_at, report: JSON.parse(r.content) }));
+    .prepare(
+      `SELECT id, kid_id, week_start, content, created_at FROM reports
+       WHERE id IN (SELECT MAX(id) FROM reports GROUP BY kid_id) ORDER BY id DESC`,
+    )
+    .all() as { id: number; kid_id: number | null; week_start: string; content: string; created_at: string }[];
+  return rows.map((r) => ({
+    id: r.id,
+    kidId: r.kid_id,
+    weekStart: r.week_start,
+    createdAt: r.created_at,
+    report: JSON.parse(r.content),
+  }));
 }

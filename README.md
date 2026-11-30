@@ -1,12 +1,12 @@
 # Yomakr
 
-Yomakr (YOung MAKeR) ist eine kindgerechte Lern-App mit Claude für ein 11-jähriges Kind. Der Lernbegleiter heißt **YoMa**.
+Yomakr (YOung MAKeR) ist eine kindgerechte Lern-App mit Claude für Kinder (gebaut für ein 11-jähriges Kind, mehrere Geschwister möglich). Der Lernbegleiter heißt **YoMa**.
 
 Phase 1 enthält den **Lern-Chat** und den **Eltern-Bereich**. Die Bau-Werkstatt folgt in Phase 2.
 
 ## Was die App kann
 
-**Für das Kind** (Login mit 4-stelliger PIN, für das iPad gebaut):
+**Für jedes Kind** (eigene 4-stellige PIN, für das iPad gebaut): Das Kind tippt nur seine PIN, Yomakr erkennt daran, wer da ist. Jedes Kind hat eigene Chats, ein eigenes Tageslimit, und YoMa erklärt passend zu seinem Alter und seiner Klasse. Geschwister sehen die Chats der anderen nicht. Zum Wechseln tippt man auf „Tschüss“.
 
 | Modus | Wie YoMa hilft |
 | --- | --- |
@@ -19,9 +19,10 @@ Unter jeder Antwort gibt es Knöpfe wie „Erklär's mir einfacher“ oder „St
 
 **Für die Eltern** (eigenes Passwort):
 
-- Wochenbericht: Themen, Gelerntes, Stärken und Anregungen. Die Chats selbst sind bewusst nicht einsehbar.
-- Hinweise: nur Art und Zeitpunkt (z. B. „Kummer-Signal“), ohne Inhalt. Bei Kummer-Signalen erscheint oben ein deutlicher Hinweis.
-- Einstellungen: erlaubte Uhrzeiten, Nachrichten pro Tag, Monatsbudget, Modi an/aus, zusätzliche Regeln für YoMa, Pause-Knopf.
+- Kinder: anlegen, Vorname, PIN, Alter, Klasse und Nachrichten pro Tag ändern, entfernen (löscht auch die Chats). Jede PIN darf nur einmal vergeben werden.
+- Wochenbericht pro Kind: Themen, Gelerntes, Stärken und Anregungen. Die Chats selbst sind bewusst nicht einsehbar.
+- Hinweise: nur Kind, Art und Zeitpunkt (z. B. „Max · Kummer-Signal“), ohne Inhalt. Bei Kummer-Signalen erscheint oben ein deutlicher Hinweis.
+- Einstellungen für alle Kinder: erlaubte Uhrzeiten, Monatsbudget, Modi an/aus, zusätzliche Regeln für YoMa, Pause-Knopf.
 
 ## Wie der Schutz funktioniert
 
@@ -76,7 +77,7 @@ Auf einem frischen Ubuntu-24.04-Server mit geklontem Repo unter `/opt/yomakr`:
 bash /opt/yomakr/deploy/setup.sh
 ```
 
-Das Skript installiert Docker, schaltet die Firewall (nur SSH, HTTP, HTTPS) und automatische Sicherheitsupdates ein, fragt Domain, API-Key, PIN und Eltern-Passwort ab, schreibt sie in `.env` und startet die App. Davor sitzt **Caddy** und holt automatisch ein HTTPS-Zertifikat (`deploy/Caddyfile`). Die Domain braucht einen A-Record auf die IP des Servers.
+Das Skript installiert Docker, schaltet die Firewall (nur SSH, HTTP, HTTPS) und automatische Sicherheitsupdates ein, fragt Domain, API-Key und Eltern-Passwort ab, schreibt sie in `.env` und startet die App. Die Kinder legst du danach im Eltern-Bereich an. Davor sitzt **Caddy** und holt automatisch ein HTTPS-Zertifikat (`deploy/Caddyfile`). Die Domain braucht einen A-Record auf die IP des Servers.
 
 - Updates einspielen: `bash /opt/yomakr/deploy/update.sh`
 - Backup: täglich per Cron nach `/data/backups` im Volume `yomakr-data`, 14 Tage aufbewahrt (`deploy/backup.sh`)

@@ -5,6 +5,25 @@ import path from "node:path";
 let db: Database.Database | null = null;
 
 const SCHEMA = `
+-- Kinderprofile. Die PIN liegt nur als Hash vor.
+CREATE TABLE IF NOT EXISTS kids (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  pin_hash TEXT NOT NULL,
+  alter_jahre TEXT NOT NULL DEFAULT '',
+  klasse TEXT NOT NULL DEFAULT '',
+  daily_message_limit INTEGER NOT NULL DEFAULT 60,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Nachrichten pro Kind und Tag (für das Tageslimit des Kindes).
+CREATE TABLE IF NOT EXISTS kid_usage (
+  kid_id INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  messages INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (kid_id, day)
+);
+
 CREATE TABLE IF NOT EXISTS conversations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   mode TEXT NOT NULL,
@@ -59,7 +78,18 @@ export function getDb(): Database.Database {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+/** Ältere Datenbanken bekommen die Spalte kid_id nachträglich. */
+function migrate(database: Database.Database) {
+  for (const table of ["conversations", "safety_events", "reports"]) {
+    const columns = database.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!columns.some((c) => c.name === "kid_id")) {
+      database.exec(`ALTER TABLE ${table} ADD COLUMN kid_id INTEGER`);
+    }
+  }
 }
 
 /** Nur für Tests: frische Datenbank im Speicher. */

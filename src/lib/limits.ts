@@ -1,5 +1,6 @@
 import { getDb } from "./db";
 import type { Settings } from "./settings";
+import type { Kid } from "./kids";
 
 export const TIMEZONE = process.env.TIMEZONE || "Europe/Berlin";
 
@@ -36,7 +37,8 @@ export type Block =
   | { ok: true }
   | { ok: false; reason: "paused" | "time" | "daily" | "budget"; message: string };
 
-export function checkAccess(settings: Settings, date = new Date()): Block {
+/** Prüft Pause, Zeitfenster, Monatsbudget (gilt für die ganze Familie) und das Tageslimit des Kindes. */
+export function checkAccess(settings: Settings, kid: Pick<Kid, "id" | "dailyMessageLimit">, date = new Date()): Block {
   const now = localNow(date);
   if (settings.paused) {
     return { ok: false, reason: "paused", message: "Yomakr macht gerade Pause. Frag deine Eltern, wann es weitergeht." };
@@ -49,8 +51,7 @@ export function checkAccess(settings: Settings, date = new Date()): Block {
     };
   }
   const db = getDb();
-  const today = db.prepare("SELECT messages FROM usage WHERE day = ?").get(now.day) as { messages: number } | undefined;
-  if ((today?.messages ?? 0) >= settings.dailyMessageLimit) {
+  if (kidMessagesToday(kid.id, date) >= kid.dailyMessageLimit) {
     return {
       ok: false,
       reason: "daily",
@@ -105,4 +106,21 @@ export function recordUsage(
       usage.output_tokens,
       costUsd(model, usage.input_tokens, usage.output_tokens),
     );
+}
+
+export function kidMessagesToday(kidId: number, date = new Date()): number {
+  const row = getDb()
+    .prepare("SELECT messages FROM kid_usage WHERE kid_id = ? AND day = ?")
+    .get(kidId, localNow(date).day) as { messages: number } | undefined;
+  return row?.messages ?? 0;
+}
+
+/** Zählt eine Nachricht für das Tageslimit des Kindes. */
+export function recordKidMessage(kidId: number, date = new Date()): void {
+  getDb()
+    .prepare(
+      `INSERT INTO kid_usage (kid_id, day, messages) VALUES (?, ?, 1)
+       ON CONFLICT(kid_id, day) DO UPDATE SET messages = messages + 1`,
+    )
+    .run(kidId, localNow(date).day);
 }
