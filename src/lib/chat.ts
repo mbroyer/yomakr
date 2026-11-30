@@ -1,7 +1,7 @@
 import { getDb } from "./db";
 import { checkMessage, generateReply, type ChatTurn } from "./claude";
 import { checkAccess } from "./limits";
-import { BLOCKED_REPLIES, buildSystemPrompt, getMode, type ModeId } from "./prompts";
+import { BLOCKED_REPLIES, buildSystemPrompt, getMode, kidProfileFromEnv, type ModeId } from "./prompts";
 import { getSettings } from "./settings";
 
 export type ChatResult =
@@ -9,7 +9,7 @@ export type ChatResult =
   | { ok: false; status: number; message: string };
 
 const KUMMER_NOTE =
-  "Hinweis der App: Die letzte Nachricht deutet darauf hin, dass es dem Kind nicht gut geht. Antworte besonders warm und ruhig, nimm es ernst, ermutige es, mit seinen Eltern oder einer vertrauten erwachsenen Person zu sprechen, und nenne die Nummer gegen Kummer 116 111 (kostenlos, anonym). Bei akuter Gefahr den Notruf 112.";
+  "Hinweis der App: Die letzte Nachricht deutet darauf hin, dass es dem Kind nicht gut geht. Geh vor wie im Abschnitt \"Sorgen und schwierige Themen\": in einem Satz ernst nehmen, ehrlich sagen, dass ein Mensch hier besser helfen kann, an Eltern oder eine vertraute erwachsene Person verweisen, das Kinder- und Jugendtelefon 116 111 (kostenlos, anonym) nennen, bei akuter Gefahr den Notruf 112, und anbieten, bei etwas anderem weiterzumachen.";
 
 const DATEN_NOTE =
   "Hinweis der App: Das Kind hat möglicherweise persönliche Daten genannt. Erkläre kurz und freundlich, dass man so etwas im Internet nicht teilt, wiederhole die Daten nicht und mach dann mit dem Thema weiter.";
@@ -78,7 +78,7 @@ export async function handleChatMessage(input: {
   }
 
   // 2. Antwort erzeugen.
-  const system = buildSystemPrompt(mode, { kidName: process.env.KID_NAME, extraRules: settings.extraRules });
+  const system = buildSystemPrompt(mode, { profile: kidProfileFromEnv(), extraRules: settings.extraRules });
   const effort = mode.id === "coach" || mode.id === "programmieren" ? "medium" : "low";
   const answer = await generateReply({ system, history: loadHistory(conversationId), operatorNote, effort });
 
